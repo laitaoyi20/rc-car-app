@@ -118,6 +118,32 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- 左上：速度调节 -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:layout_margin="10dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/speedLabel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="速度 50"
+            android:textSize="12sp"
+            android:textColor="#94A3B8" />
+
+        <SeekBar
+            android:id="@+id/speedBar"
+            android:layout_width="150dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:max="100"
+            android:progress="50" />
+    </LinearLayout>
+
     <!-- 右上：编辑入口 -->
     <Button
         android:id="@+id/btnEdit"

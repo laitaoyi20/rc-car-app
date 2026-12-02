@@ -34,7 +34,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="填入要发送的字符（单个英文字母或数字）。小车固件认的是字符本身，例如 F 就是前进。"
+        android:text="填入两位十六进制命令字：00 停止、01 前进、02 后退、03 左转、04 右转、05 原地左旋、06 原地右旋。改错会导致小车不响应或动作异常。"
         android:textSize="12sp"
         android:textColor="#7B8794" />
 

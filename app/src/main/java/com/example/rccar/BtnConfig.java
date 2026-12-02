@@ -4,43 +4,45 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 /**
- * 按钮配置：每个按钮"按下"和"松开"分别发什么字符。
+ * 按钮配置：每个按钮绑定一个「命令字」，按下发这个命令，松开再发一个命令（默认 0x00 停止）。
  *
- * 注意：STM32 端收到的字节本身就是指令，所以"连接信号"和"发送信号"是同一个东西，
- * 这里只存发送值。
+ * 与 STM32 固件约定（见 蓝牙协议.md）：
+ *   0x00 停止 / 0x01 前进 / 0x02 后退 / 0x03 左转 / 0x04 右转
+ *   0x05 原地左旋 / 0x06 原地右旋
  */
 public class BtnConfig {
 
-    /** 7 个按钮的键、显示名、默认按下码、默认松开码 */
     public static final String[] KEYS = {
             "forward", "backward", "left", "right", "spin_left", "spin_right", "stop"
     };
     public static final String[] NAMES = {
             "前进", "后退", "左转", "右转", "原地左旋", "原地右旋", "刹车"
     };
-    public static final char[] DEFAULT_PRESS = {'F', 'B', 'L', 'R', 'A', 'D', 'S'};
-    public static final char DEFAULT_RELEASE = 'S';
+    /** 默认按下命令字 */
+    public static final int[] DEFAULT_PRESS = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x00};
+    /** 默认松开命令字（一律停车） */
+    public static final int DEFAULT_RELEASE = 0x00;
 
-    private static final String PREF = "btn_config";
+    /** 换了新的键类型（int），用新的 prefs 文件，避免和旧版字符串冲突 */
+    private static final String PREF = "btn_config_v2";
+    private static final String KEY_SPEED = "speed";
 
     private static SharedPreferences sp(Context c) {
         return c.getSharedPreferences(PREF, Context.MODE_PRIVATE);
     }
 
-    public static char press(Context c, int index) {
-        String v = sp(c).getString(KEYS[index] + "_press", null);
-        return (v == null || v.isEmpty()) ? DEFAULT_PRESS[index] : v.charAt(0);
+    public static int pressCmd(Context c, int index) {
+        return sp(c).getInt(KEYS[index] + "_press", DEFAULT_PRESS[index]) & 0xFF;
     }
 
-    public static char release(Context c, int index) {
-        String v = sp(c).getString(KEYS[index] + "_release", null);
-        return (v == null || v.isEmpty()) ? DEFAULT_RELEASE : v.charAt(0);
+    public static int releaseCmd(Context c, int index) {
+        return sp(c).getInt(KEYS[index] + "_release", DEFAULT_RELEASE) & 0xFF;
     }
 
-    public static void set(Context c, int index, char press, char release) {
+    public static void set(Context c, int index, int press, int release) {
         sp(c).edit()
-                .putString(KEYS[index] + "_press", String.valueOf(press))
-                .putString(KEYS[index] + "_release", String.valueOf(release))
+                .putInt(KEYS[index] + "_press", press & 0xFF)
+                .putInt(KEYS[index] + "_release", release & 0xFF)
                 .apply();
     }
 
@@ -48,8 +50,23 @@ public class BtnConfig {
         sp(c).edit().clear().apply();
     }
 
-    /** 十六进制展示，例如 F -> 0x46 */
-    public static String hex(char ch) {
-        return String.format("0x%02X", (int) ch);
+    /** 默认速度 50（0~100） */
+    public static int speed(Context c) {
+        return sp(c).getInt(KEY_SPEED, 50);
+    }
+
+    public static void setSpeed(Context c, int speed) {
+        if (speed < 0) {
+            speed = 0;
+        }
+        if (speed > 100) {
+            speed = 100;
+        }
+        sp(c).edit().putInt(KEY_SPEED, speed).apply();
+    }
+
+    /** 0x01 -> "01" */
+    public static String hex(int cmd) {
+        return String.format("%02X", cmd & 0xFF);
     }
 }

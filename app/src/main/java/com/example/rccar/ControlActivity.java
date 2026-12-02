@@ -7,17 +7,18 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.MotionEvent;
 import android.view.View;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
 /**
  * 第二页：遥控（强制横屏）。
  *
- * 按钮行为是「点动」：
- *   按下 → 发字符，并每 150ms 重复一次（抗丢包）
- *   松开 → 停止重复，发一次松开码（默认 S = 停车）
+ * 按下 → 发一帧命令，并每 150 ms 重发（抗丢包）
+ * 松开 → 发松开命令（默认 0x00 停止）
+ * 离开页面 → 发停车帧
  *
- * 离开页面、切后台都会主动发一次停车码，避免小车失控。
+ * 小车端有 500ms 超时保护，所以重发间隔必须小于 500ms。
  */
 public class ControlActivity extends Activity {
 
@@ -25,7 +26,13 @@ public class ControlActivity extends Activity {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Runnable repeatTask;
+
     private TextView status;
+    private TextView speedLabel;
+    private SeekBar speedBar;
+
+    private int speed = 50;
+    private int holdingCmd = -1;
 
     private final int[] BUTTON_IDS = {
             R.id.btnForward, R.id.btnBackward, R.id.btnLeft, R.id.btnRight,
@@ -36,7 +43,31 @@ public class ControlActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_control);
+
         status = findViewById(R.id.status);
+        speedLabel = findViewById(R.id.speedLabel);
+        speedBar = findViewById(R.id.speedBar);
+
+        speed = BtnConfig.speed(this);
+        speedBar.setProgress(speed);
+        updateSpeedLabel();
+
+        speedBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                speed = progress;
+                updateSpeedLabel();
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+                BtnConfig.setSpeed(ControlActivity.this, speed);
+            }
+        });
 
         for (int i = 0; i < BUTTON_IDS.length; i++) {
             bind(BUTTON_IDS[i], i);
@@ -46,6 +77,10 @@ public class ControlActivity extends Activity {
                 startActivity(new Intent(ControlActivity.this, EditActivity.class)));
 
         refreshStatus();
+    }
+
+    private void updateSpeedLabel() {
+        speedLabel.setText("速度 " + speed);
     }
 
     private void refreshStatus() {
@@ -58,7 +93,6 @@ public class ControlActivity extends Activity {
         }
     }
 
-    /** 绑定一个按钮：按下发 press 码并开始重复，松开发 release 码 */
     private void bind(int viewId, final int index) {
         View view = findViewById(viewId);
         view.setOnTouchListener((v, event) -> {
@@ -79,26 +113,33 @@ public class ControlActivity extends Activity {
     }
 
     private void onPress(int index) {
-        final char code = BtnConfig.press(this, index);
-        if (!BtLink.get().send(code)) {
+        int cmd = BtnConfig.pressCmd(this, index);
+        if (!BtLink.get().sendFrame(cmd, speed)) {
             warnDisconnected();
             return;
         }
-        startRepeat(code);
+        holdingCmd = cmd;
+        startRepeat();
     }
 
     private void onRelease(int index) {
         stopRepeat();
-        BtLink.get().send(BtnConfig.release(this, index));
+        holdingCmd = -1;
+        BtLink.get().sendFrame(BtnConfig.releaseCmd(this, index), 0);
     }
 
-    private void startRepeat(final char code) {
+    /** 每 150ms 重发一次当前按住的动作，速度取滑块当前值 */
+    private void startRepeat() {
         stopRepeat();
         repeatTask = new Runnable() {
             @Override
             public void run() {
-                if (!BtLink.get().send(code)) {
+                if (holdingCmd < 0) {
+                    return;
+                }
+                if (!BtLink.get().sendFrame(holdingCmd, speed)) {
                     stopRepeat();
+                    holdingCmd = -1;
                     warnDisconnected();
                     return;
                 }
@@ -117,24 +158,23 @@ public class ControlActivity extends Activity {
 
     private void warnDisconnected() {
         refreshStatus();
-        Toast.makeText(this, "蓝牙已断开，小车可能已停车", Toast.LENGTH_SHORT).show();
-    }
-
-    /** 离开页面 / 切后台：先停车，再停重复任务 */
-    private void emergencyStop() {
-        stopRepeat();
-        BtLink.get().send(BtnConfig.press(this, 6));   // 6 = 刹车按钮
+        Toast.makeText(this, "蓝牙已断开，小车会在 0.5 秒内自动停车", Toast.LENGTH_SHORT).show();
     }
 
     @Override
     protected void onPause() {
         super.onPause();
-        emergencyStop();
+        stopRepeat();
+        holdingCmd = -1;
+        BtLink.get().sendStop();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        speed = BtnConfig.speed(this);
+        speedBar.setProgress(speed);
+        updateSpeedLabel();
         refreshStatus();
     }
 

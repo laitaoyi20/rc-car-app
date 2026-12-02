@@ -3,18 +3,18 @@ package com.example.rccar;
 import android.app.Activity;
 import android.os.Bundle;
 import android.text.InputFilter;
+import android.text.InputType;
 import android.view.Gravity;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
 /**
- * 第三页：编辑每个按钮的发送字符。
+ * 第三页：编辑每个按钮的命令字（十六进制两位，如 01）。
  *
- * STM32 端「收到的字节就是指令」，所以一个按钮只需要两个值：
- *   按下发什么、松开发什么。
+ * 命令字对照（固件约定）：
+ *   00 停止 · 01 前进 · 02 后退 · 03 左转 · 04 右转 · 05 原地左旋 · 06 原地右旋
  */
 public class EditActivity extends Activity {
 
@@ -34,7 +34,7 @@ public class EditActivity extends Activity {
         findViewById(R.id.btnReset).setOnClickListener(v -> {
             BtnConfig.resetAll(this);
             buildRows();
-            Toast.makeText(this, "已恢复默认（F B L R A D S）", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "已恢复默认命令字", Toast.LENGTH_SHORT).show();
         });
         findViewById(R.id.btnBack).setOnClickListener(v -> finish());
     }
@@ -43,7 +43,7 @@ public class EditActivity extends Activity {
         rows.removeAllViews();
 
         TextView head = new TextView(this);
-        head.setText("按钮          按下发送      松开发送");
+        head.setText("按钮              按下命令     松开命令");
         head.setTextSize(12);
         head.setPadding(0, 0, 0, 12);
         rows.addView(head);
@@ -57,21 +57,20 @@ public class EditActivity extends Activity {
             row.setPadding(0, 10, 0, 10);
 
             TextView name = new TextView(this);
-            name.setText(BtnConfig.NAMES[index]);
-            name.setTextSize(15);
-            name.setPadding(0, 0, 12, 0);
+            name.setText(BtnConfig.NAMES[index] + "（默认 " + BtnConfig.hex(BtnConfig.DEFAULT_PRESS[index]) + "）");
+            name.setTextSize(14);
             row.addView(name, new LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.WRAP_CONTENT, 1));
 
-            EditText press = makeField(String.valueOf(BtnConfig.press(this, index)));
+            EditText press = makeField(BtnConfig.hex(BtnConfig.pressCmd(this, index)));
             pressFields[index] = press;
             row.addView(press);
 
             TextView gap = new TextView(this);
-            gap.setText("   ");
+            gap.setText("  ");
             row.addView(gap);
 
-            EditText release = makeField(String.valueOf(BtnConfig.release(this, index)));
+            EditText release = makeField(BtnConfig.hex(BtnConfig.releaseCmd(this, index)));
             releaseFields[index] = release;
             row.addView(release);
 
@@ -84,32 +83,47 @@ public class EditActivity extends Activity {
         et.setText(value);
         et.setTextSize(15);
         et.setGravity(Gravity.CENTER);
-        et.setFilters(new InputFilter[]{new InputFilter.LengthFilter(1)});
-        et.setWidth(140);
+        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        et.setFilters(new InputFilter[]{new InputFilter.LengthFilter(2)});
+        et.setWidth(150);
         return et;
     }
 
+    /** 把 "1F" 这样的两位十六进制转成 0~255，失败返回 -1 */
+    private int parseHex(String s) {
+        if (s == null) {
+            return -1;
+        }
+        s = s.trim().toUpperCase();
+        if (s.length() == 1) {
+            s = "0" + s;
+        }
+        if (s.length() != 2) {
+            return -1;
+        }
+        try {
+            return Integer.parseInt(s, 16);
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
     private void save() {
-        char[] press = new char[BtnConfig.KEYS.length];
-        char[] release = new char[BtnConfig.KEYS.length];
+        int[] press = new int[BtnConfig.KEYS.length];
+        int[] release = new int[BtnConfig.KEYS.length];
 
         for (int i = 0; i < BtnConfig.KEYS.length; i++) {
-            String p = pressFields[i].getText().toString().trim();
-            String r = releaseFields[i].getText().toString().trim();
+            int p = parseHex(pressFields[i].getText().toString());
+            int r = parseHex(releaseFields[i].getText().toString());
 
-            if (p.isEmpty() || r.isEmpty()) {
-                Toast.makeText(this, BtnConfig.NAMES[i] + "：不能留空", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            char pc = p.charAt(0);
-            char rc = r.charAt(0);
-            if (pc > 127 || rc > 127) {
-                Toast.makeText(this, BtnConfig.NAMES[i] + "：必须是英文/数字字符（STM32 只认单个字节）",
+            if (p < 0 || r < 0) {
+                Toast.makeText(this,
+                        BtnConfig.NAMES[i] + "：请输入两位十六进制，例如 01、0A、FF",
                         Toast.LENGTH_LONG).show();
                 return;
             }
-            press[i] = pc;
-            release[i] = rc;
+            press[i] = p;
+            release[i] = r;
         }
 
         for (int i = 0; i < BtnConfig.KEYS.length; i++) {
