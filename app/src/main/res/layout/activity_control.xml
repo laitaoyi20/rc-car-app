@@ -2,7 +2,8 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0F172A">
+    android:background="#0F172A"
+    android:splitMotionEvents="true">
 
     <!-- 左上：速度档位 -->
     <LinearLayout
@@ -17,6 +18,8 @@
             android:layout_width="64dp"
             android:layout_height="42dp"
             android:layout_marginEnd="6dp"
+            android:focusable="false"
+            android:focusableInTouchMode="false"
             android:text="高"
             android:textSize="14sp" />
 
@@ -25,6 +28,8 @@
             android:layout_width="64dp"
             android:layout_height="42dp"
             android:layout_marginEnd="6dp"
+            android:focusable="false"
+            android:focusableInTouchMode="false"
             android:text="中"
             android:textSize="14sp" />
 
@@ -32,6 +37,8 @@
             android:id="@+id/btnLow"
             android:layout_width="64dp"
             android:layout_height="42dp"
+            android:focusable="false"
+            android:focusableInTouchMode="false"
             android:text="低"
             android:textSize="14sp" />
     </LinearLayout>

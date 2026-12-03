@@ -87,6 +87,12 @@ public class ControlActivity extends Activity {
         speed = PRESET_VALUES[presetIndex];
         BtnConfig.setSpeed(this, speed);
         updateSpeedButtons();
+        refreshStatus();
+
+        // 行进中换档：立刻用新速度补发一帧，不用等下一个 150ms
+        if (activeCmd >= 0) {
+            BtLink.get().sendFrame(activeCmd, speed);
+        }
     }
 
     private void updateSpeedButtons() {
