@@ -25,6 +25,8 @@ import java.util.ArrayList;
 public class ControlActivity extends Activity {
 
     private static final int REPEAT_MS = 150;
+    /** 界面版本号，方便确认装的是哪一版 */
+    private static final String VERSION = "v2.3";
 
     /** 三档速度：低 / 中 / 高 */
     private static final int[] PRESET_VALUES = {50, 75, 100};
@@ -59,8 +61,7 @@ public class ControlActivity extends Activity {
         }
 
         for (int i = 0; i < PRESET_BTN_IDS.length; i++) {
-            final int idx = i;
-            findViewById(PRESET_BTN_IDS[i]).setOnClickListener(v -> selectSpeed(idx));
+            bindSpeedButton(PRESET_BTN_IDS[i], i);
         }
         updateSpeedButtons();
 
@@ -83,6 +84,25 @@ public class ControlActivity extends Activity {
         return false;
     }
 
+    /** 速度按钮：手指一按下就生效，不等抬手，避免与方向键抢事件 */
+    private void bindSpeedButton(int viewId, final int presetIndex) {
+        View v = findViewById(viewId);
+        v.setOnTouchListener((view, event) -> {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    view.setPressed(true);
+                    selectSpeed(presetIndex);
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    view.setPressed(false);
+                    return true;
+                default:
+                    return false;
+            }
+        });
+    }
+
     private void selectSpeed(int presetIndex) {
         speed = PRESET_VALUES[presetIndex];
         BtnConfig.setSpeed(this, speed);
@@ -93,6 +113,7 @@ public class ControlActivity extends Activity {
         if (activeCmd >= 0) {
             BtLink.get().sendFrame(activeCmd, speed);
         }
+        Toast.makeText(this, "速度 " + speed, Toast.LENGTH_SHORT).show();
     }
 
     private void updateSpeedButtons() {
@@ -108,10 +129,11 @@ public class ControlActivity extends Activity {
 
     private void refreshStatus() {
         if (BtLink.get().isConnected()) {
-            status.setText("已连接：" + BtLink.get().deviceName() + "  ·  " + speed);
+            status.setText("已连接：" + BtLink.get().deviceName()
+                    + "  ·  速度 " + speed + "  ·  " + VERSION);
             status.setTextColor(0xFF15803D);
         } else {
-            status.setText("已断开");
+            status.setText("已断开  ·  " + VERSION);
             status.setTextColor(0xFFC0392B);
         }
     }

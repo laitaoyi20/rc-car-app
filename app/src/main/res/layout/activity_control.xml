@@ -1,69 +1,71 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#0F172A"
+    android:orientation="vertical"
     android:splitMotionEvents="true">
 
-    <!-- 左上：速度档位 -->
+    <!-- 顶部：速度档位 + 编辑（顺序排列，不叠加，避免被遮挡） -->
     <LinearLayout
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="top|start"
-        android:layout_margin="10dp"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp">
 
         <Button
             android:id="@+id/btnHigh"
-            android:layout_width="64dp"
-            android:layout_height="42dp"
-            android:layout_marginEnd="6dp"
+            android:layout_width="72dp"
+            android:layout_height="46dp"
+            android:layout_marginEnd="8dp"
             android:focusable="false"
-            android:focusableInTouchMode="false"
             android:text="高"
-            android:textSize="14sp" />
+            android:textSize="15sp" />
 
         <Button
             android:id="@+id/btnMid"
-            android:layout_width="64dp"
-            android:layout_height="42dp"
-            android:layout_marginEnd="6dp"
+            android:layout_width="72dp"
+            android:layout_height="46dp"
+            android:layout_marginEnd="8dp"
             android:focusable="false"
-            android:focusableInTouchMode="false"
             android:text="中"
-            android:textSize="14sp" />
+            android:textSize="15sp" />
 
         <Button
             android:id="@+id/btnLow"
-            android:layout_width="64dp"
-            android:layout_height="42dp"
+            android:layout_width="72dp"
+            android:layout_height="46dp"
             android:focusable="false"
-            android:focusableInTouchMode="false"
             android:text="低"
+            android:textSize="15sp" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <Button
+            android:id="@+id/btnEdit"
+            android:layout_width="wrap_content"
+            android:layout_height="46dp"
+            android:focusable="false"
+            android:text="编辑"
             android:textSize="14sp" />
     </LinearLayout>
 
-    <!-- 右上：编辑 -->
-    <Button
-        android:id="@+id/btnEdit"
-        android:layout_width="wrap_content"
-        android:layout_height="42dp"
-        android:layout_gravity="top|end"
-        android:layout_margin="10dp"
-        android:text="编辑"
-        android:textSize="13sp" />
-
-    <!-- 主体：左=转向组，右=前后+刹车 -->
+    <!-- 主体：左=转向，右=前进/刹车/后退 -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:orientation="horizontal"
-        android:paddingLeft="12dp"
-        android:paddingRight="12dp"
-        android:paddingTop="70dp"
-        android:paddingBottom="26dp">
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp">
 
-        <!-- 左列：上排原地旋转，下排差速转向 -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
@@ -121,7 +123,6 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- 右列：前进（大键）+ 刹车 / 后退 -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
@@ -166,15 +167,16 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- 左下：连接状态 -->
+    <!-- 底部状态栏 -->
     <TextView
         android:id="@+id/status"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="bottom|start"
-        android:layout_margin="10dp"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="6dp"
         android:text="已断开"
         android:textSize="11sp"
         android:textColor="#94A3B8" />
 
-</FrameLayout>
+</LinearLayout>
