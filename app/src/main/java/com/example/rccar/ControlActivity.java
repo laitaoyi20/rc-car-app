@@ -2,37 +2,44 @@ package com.example.rccar;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.MotionEvent;
 import android.view.View;
-import android.widget.SeekBar;
+import android.widget.Button;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import java.util.ArrayList;
 
 /**
  * 第二页：遥控（强制横屏）。
  *
- * 按下 → 发一帧命令，并每 150 ms 重发（抗丢包）
- * 松开 → 发松开命令（默认 0x00 停止）
- * 离开页面 → 发停车帧
- *
- * 小车端有 500ms 超时保护，所以重发间隔必须小于 500ms。
+ * 交互要点：
+ *   1. 速度用「高 / 中 / 低」三个按钮选择（100 / 75 / 50）
+ *   2. 支持多指：按住前进时再按转弯，松手后回到前进；全部松开才停车
+ *   3. 按住期间每 150ms 重发一帧，松开/切页面立即发停车帧
  */
 public class ControlActivity extends Activity {
 
     private static final int REPEAT_MS = 150;
 
+    /** 三档速度：低 / 中 / 高 */
+    private static final int[] PRESET_VALUES = {50, 75, 100};
+    private static final int[] PRESET_BTN_IDS = {R.id.btnLow, R.id.btnMid, R.id.btnHigh};
+
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Runnable repeatTask;
 
     private TextView status;
-    private TextView speedLabel;
-    private SeekBar speedBar;
 
     private int speed = 50;
-    private int holdingCmd = -1;
+    private int activeCmd = -1;
+
+    /** 当前按住的按钮（0~6），后按的排在后面 */
+    private final ArrayList<Integer> pressed = new ArrayList<>();
 
     private final int[] BUTTON_IDS = {
             R.id.btnForward, R.id.btnBackward, R.id.btnLeft, R.id.btnRight,
@@ -45,29 +52,17 @@ public class ControlActivity extends Activity {
         setContentView(R.layout.activity_control);
 
         status = findViewById(R.id.status);
-        speedLabel = findViewById(R.id.speedLabel);
-        speedBar = findViewById(R.id.speedBar);
 
         speed = BtnConfig.speed(this);
-        speedBar.setProgress(speed);
-        updateSpeedLabel();
+        if (!isPreset(speed)) {
+            speed = PRESET_VALUES[0];
+        }
 
-        speedBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                speed = progress;
-                updateSpeedLabel();
-            }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar seekBar) {
-            }
-
-            @Override
-            public void onStopTrackingTouch(SeekBar seekBar) {
-                BtnConfig.setSpeed(ControlActivity.this, speed);
-            }
-        });
+        for (int i = 0; i < PRESET_BTN_IDS.length; i++) {
+            final int idx = i;
+            findViewById(PRESET_BTN_IDS[i]).setOnClickListener(v -> selectSpeed(idx));
+        }
+        updateSpeedButtons();
 
         for (int i = 0; i < BUTTON_IDS.length; i++) {
             bind(BUTTON_IDS[i], i);
@@ -79,13 +74,35 @@ public class ControlActivity extends Activity {
         refreshStatus();
     }
 
-    private void updateSpeedLabel() {
-        speedLabel.setText("速度 " + speed);
+    private boolean isPreset(int v) {
+        for (int p : PRESET_VALUES) {
+            if (p == v) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void selectSpeed(int presetIndex) {
+        speed = PRESET_VALUES[presetIndex];
+        BtnConfig.setSpeed(this, speed);
+        updateSpeedButtons();
+    }
+
+    private void updateSpeedButtons() {
+        for (int i = 0; i < PRESET_BTN_IDS.length; i++) {
+            Button b = findViewById(PRESET_BTN_IDS[i]);
+            boolean selected = PRESET_VALUES[i] == speed;
+            b.setBackgroundTintList(ColorStateList.valueOf(
+                    selected ? 0xFF2563EB : 0xFF334155));
+            b.setTextColor(selected ? 0xFFFFFFFF : 0xFFCBD5E1);
+            b.setAlpha(selected ? 1.0f : 0.75f);
+        }
     }
 
     private void refreshStatus() {
         if (BtLink.get().isConnected()) {
-            status.setText("已连接：" + BtLink.get().deviceName());
+            status.setText("已连接：" + BtLink.get().deviceName() + "  ·  " + speed);
             status.setTextColor(0xFF15803D);
         } else {
             status.setText("已断开");
@@ -113,33 +130,47 @@ public class ControlActivity extends Activity {
     }
 
     private void onPress(int index) {
-        int cmd = BtnConfig.pressCmd(this, index);
-        if (!BtLink.get().sendFrame(cmd, speed)) {
+        pressed.remove(Integer.valueOf(index));
+        pressed.add(index);
+
+        activeCmd = BtnConfig.pressCmd(this, index);
+        if (!BtLink.get().sendFrame(activeCmd, speed)) {
+            activeCmd = -1;
             warnDisconnected();
             return;
         }
-        holdingCmd = cmd;
         startRepeat();
     }
 
     private void onRelease(int index) {
-        stopRepeat();
-        holdingCmd = -1;
-        BtLink.get().sendFrame(BtnConfig.releaseCmd(this, index), 0);
+        pressed.remove(Integer.valueOf(index));
+
+        if (pressed.isEmpty()) {
+            // 全松开了：停车
+            stopRepeat();
+            activeCmd = -1;
+            BtLink.get().sendFrame(BtnConfig.releaseCmd(this, index), 0);
+            return;
+        }
+
+        // 还有别的手指按着：切回上一个仍按住的按钮（例如松转弯后回到前进）
+        int last = pressed.get(pressed.size() - 1);
+        activeCmd = BtnConfig.pressCmd(this, last);
+        BtLink.get().sendFrame(activeCmd, speed);
+        startRepeat();
     }
 
-    /** 每 150ms 重发一次当前按住的动作，速度取滑块当前值 */
     private void startRepeat() {
         stopRepeat();
         repeatTask = new Runnable() {
             @Override
             public void run() {
-                if (holdingCmd < 0) {
+                if (activeCmd < 0) {
                     return;
                 }
-                if (!BtLink.get().sendFrame(holdingCmd, speed)) {
+                if (!BtLink.get().sendFrame(activeCmd, speed)) {
                     stopRepeat();
-                    holdingCmd = -1;
+                    activeCmd = -1;
                     warnDisconnected();
                     return;
                 }
@@ -165,7 +196,8 @@ public class ControlActivity extends Activity {
     protected void onPause() {
         super.onPause();
         stopRepeat();
-        holdingCmd = -1;
+        pressed.clear();
+        activeCmd = -1;
         BtLink.get().sendStop();
     }
 
@@ -173,8 +205,10 @@ public class ControlActivity extends Activity {
     protected void onResume() {
         super.onResume();
         speed = BtnConfig.speed(this);
-        speedBar.setProgress(speed);
-        updateSpeedLabel();
+        if (!isPreset(speed)) {
+            speed = PRESET_VALUES[0];
+        }
+        updateSpeedButtons();
         refreshStatus();
     }
 
